@@ -76,6 +76,7 @@ const toggleCart = (item) =>
             id: item.id,
             name: item.name,
             price: Number(item.price) || 0,
+            quantity: 1,
             image: item.image || item.photo,
             type: item.type,
             category: item.category,
@@ -83,6 +84,15 @@ const toggleCart = (item) =>
             location: item.location,
           },
         ],
+  )
+
+const updateQuantity = (id, change) =>
+  setCart((prev) =>
+    prev.map((c) =>
+      String(c.id) === String(id)
+        ? { ...c, quantity: Math.max(1, (c.quantity || 1) + change) }
+        : c
+    )
   )
 
 const clearCart = () => setCart([])
@@ -120,6 +130,7 @@ const value = {
   cart, 
   toggleCart, 
   clearCart,
+  updateQuantity,
 }
 
 

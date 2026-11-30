@@ -1,5 +1,3 @@
-
-import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ShoppingCart,
@@ -13,29 +11,15 @@ import {
 import { useApp } from '../context/AppContext.jsx'
 
 export default function Cart() {
-  const { cart, toggleCart } = useApp()
+  const { cart, toggleCart, updateQuantity } = useApp()
   const navigate = useNavigate()
 
-  const [quantities, setQuantities] = useState({})
-
-  const getQuantity = (id) => quantities[id] || 1
-
-  const updateQuantity = (id, change) => {
-    setQuantities((prev) => {
-      const current = prev[id] || 1
-      const next = Math.max(1, current + change)
-
-      return {
-        ...prev,
-        [id]: next,
-      }
-    })
-  }
-
   const total = cart.reduce(
-    (sum, item) => sum + (Number(item.price) || 0) * getQuantity(item.id),
+    (sum, item) => sum + (Number(item.price) || 0) * (item.quantity || 1),
     0
   )
+
+  const totalItems = cart.reduce((n, item) => n + (item.quantity || 1), 0)
 
   const handleCheckout = () => {
     navigate('/checkout')
@@ -149,14 +133,14 @@ export default function Cart() {
                           type="button"
                           className="btn btn-sm btn-outline-secondary"
                           onClick={() => updateQuantity(item.id, -1)}
-                          disabled={getQuantity(item.id) === 1}
+                          disabled={(item.quantity || 1) === 1}
                           aria-label="Decrease quantity"
                         >
                           <Minus size={15} />
                         </button>
 
                         <span className="fw-semibold">
-                          {getQuantity(item.id)}
+                          {(item.quantity || 1)}
                         </span>
 
                         <button
@@ -194,7 +178,7 @@ export default function Cart() {
 
               <div className="d-flex justify-content-between mb-3">
                 <span className="text-muted">Items</span>
-                <span>{cart.length}</span>
+                <span>{totalItems}</span>
               </div>
 
               <div className="d-flex justify-content-between mb-3">
