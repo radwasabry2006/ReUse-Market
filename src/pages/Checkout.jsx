@@ -1,6 +1,6 @@
 
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   CheckCircle,
   MapPin,
@@ -13,7 +13,6 @@ import { useApp } from '../context/AppContext.jsx'
 
 export default function Checkout() {
   const { cart, clearCart } = useApp()
-  const navigate = useNavigate()
 
   const [customerName, setCustomerName] = useState('')
   const [phone, setPhone] = useState('')
@@ -23,9 +22,9 @@ export default function Checkout() {
   const [error, setError] = useState('')
 
   const total = cart.reduce(
-    (sum, item) => sum + (Number(item.price) || 0),
-    0
-  )
+  (sum, item) => sum + (Number(item.price) || 0) * (item.quantity || 1),
+  0
+)
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -234,7 +233,7 @@ export default function Checkout() {
                   className="d-flex justify-content-between gap-3 mb-3"
                 >
                   <div>
-                    <strong>{item.name}</strong>
+                    <strong>{item.name} × {item.quantity || 1}</strong>
 
                     <small className="d-block text-muted">
                       {item.category}
@@ -243,7 +242,7 @@ export default function Checkout() {
 
                   <span className="fw-semibold text-nowrap">
                     {Number(item.price) > 0
-                      ? `${Number(item.price).toLocaleString()} EGP`
+                      ? `${(Number(item.price) * (item.quantity || 1)).toLocaleString()} EGP`
                       : 'Free'}
                   </span>
                 </div>
