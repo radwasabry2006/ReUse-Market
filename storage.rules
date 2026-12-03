@@ -1,0 +1,49 @@
+
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Check authentication
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Validate uploaded images
+    function isValidImage() {
+      return request.resource != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // -------------------------
+    // PROFILE PHOTOS
+    // -------------------------
+    match /users/{userId}/{fileName} {
+
+      // Users can read their own profile photos
+      allow read: if isSignedIn()
+        && request.auth.uid == userId;
+
+      // Users can upload or update their own photos
+      allow write: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidImage();
+    }
+
+    // -------------------------
+    // PRODUCT PHOTOS
+    // -------------------------
+    match /products/{userId}/{fileName} {
+
+      // Product images can be viewed publicly
+      allow read: if true;
+
+      // Only the owner can upload or update their images
+      allow write: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidImage();
+    }
+
+  }
+}

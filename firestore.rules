@@ -1,0 +1,108 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Check authentication
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Check document ownership
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    // -------------------------
+    // USERS
+    // -------------------------
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+
+      allow create, update: if isOwner(userId);
+
+      allow delete: if isOwner(userId);
+    }
+
+    // -------------------------
+    // PRODUCTS
+    // -------------------------
+    match /products/{productId} {
+
+      // Anyone can browse products
+      allow read: if true;
+
+      // Only authenticated users can publish products
+      // and the ownerId must match their account
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid;
+
+      // Product owner can edit their product.
+      // A signed-in buyer can reserve an available product.
+      allow update: if isSignedIn() && (
+        resource.data.ownerId == request.auth.uid
+
+        ||
+
+        (
+          resource.data.status == 'available'
+          && request.resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data)
+            .affectedKeys()
+            .hasOnly(['status', 'updatedAt'])
+        )
+      );
+
+      // Only the owner can delete a product
+      allow delete: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    // -------------------------
+    // ORDERS
+    // -------------------------
+    match /orders/{orderId} {
+
+      // Buyer and seller can read their own orders
+      allow read: if isSignedIn() && (
+        resource.data.buyerId == request.auth.uid
+        ||
+        resource.data.sellerId == request.auth.uid
+      );
+
+      // Buyer can create an order for themselves
+      allow create: if isSignedIn()
+        && request.resource.data.buyerId == request.auth.uid
+        && request.resource.data.sellerId is string
+        && request.resource.data.sellerId.size() > 0
+        && request.resource.data.productId is string
+        && request.resource.data.status == 'pending';
+
+      // Only the seller can update order status
+      allow update: if isSignedIn()
+        && resource.data.sellerId == request.auth.uid
+        && request.resource.data.buyerId == resource.data.buyerId
+        && request.resource.data.sellerId == resource.data.sellerId
+        && request.resource.data.productId == resource.data.productId
+        && request.resource.data.diff(resource.data)
+          .affectedKeys()
+          .hasOnly(['status'])
+        && (
+          (
+            resource.data.status == 'pending'
+            && request.resource.data.status in ['accepted', 'rejected']
+          )
+          ||
+          (
+            resource.data.status == 'accepted'
+            && request.resource.data.status == 'completed'
+          )
+        );
+
+      // Orders cannot be deleted from the client
+      allow delete: if false;
+    }
+
+  }
+}

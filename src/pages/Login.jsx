@@ -2,15 +2,17 @@
 import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
+
 import { signInWithGoogle, isGoogleConfigured } from "../firebase";
+import { loginWithEmail } from "../services/authService";
+import { saveUserProfile } from "../services/userService";
+
 import GoogleDemoDialog from "../components/GoogleDemoDialog.jsx";
 import LeafMark from "../components/LeafMark.jsx";
 import GoogleLogo from "../components/GoogleLogo.jsx";
 
-export default function Login({ onLogin, users = [] }) {
+export default function Login({ onLogin }) {
   const nav = useNavigate();
-
-  // Message sent by pages that need an account
   const notice = useLocation().state?.notice;
 
   const [showDemo, setShowDemo] = useState(false);
@@ -22,12 +24,15 @@ export default function Login({ onLogin, users = [] }) {
 
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   const set = (k) => (e) => {
     setForm({ ...form, [k]: e.target.value });
     setError("");
   };
 
+  // Login with Google
   const handleGoogleLogin = async () => {
     if (!isGoogleConfigured) {
       return setShowDemo(true);
@@ -35,13 +40,15 @@ export default function Login({ onLogin, users = [] }) {
 
     try {
       setError("");
+      setGoogleLoading(true);
 
-      // Firebase returns the user directly
       const googleUser = await signInWithGoogle();
 
-      console.log("Google user:", googleUser);
+      // Save Google user data in Firestore
+      await saveUserProfile(googleUser);
 
       onLogin({
+        uid: googleUser.uid,
         name: googleUser.displayName || "User",
         email: googleUser.email,
         photoURL: googleUser.photoURL,
@@ -56,47 +63,57 @@ export default function Login({ onLogin, users = [] }) {
           ? error.message
           : "Google sign-in failed. Please try again."
       );
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
-  const submit = (e) => {
+  // Login with Email and Password
+  const submit = async (e) => {
     e.preventDefault();
 
     const email = form.email.trim().toLowerCase();
     const password = form.password;
 
-    // Check email format
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))  {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return setError("Enter a valid email address.");
     }
 
-    // Check password length
     if (password.length < 6) {
       return setError("Password must be at least 6 characters.");
     }
 
-    // Search for the registered account
-    const account = users.find(
-  (user) =>
-    String(user.email || '').trim().toLowerCase() === email
-);
+    try {
+      setLoading(true);
+      setError("");
 
-    if (!account) {
-      return setError("Account not found. Please sign up first.");
+      const firebaseUser = await loginWithEmail(email, password);
+
+      onLogin({
+        uid: firebaseUser.uid,
+        name: firebaseUser.displayName || "User",
+        email: firebaseUser.email,
+        photoURL: firebaseUser.photoURL,
+      });
+
+      nav("/");
+    } catch (error) {
+      console.error("Login error:", error);
+
+      if (
+        error.code === "auth/invalid-credential" ||
+        error.code === "auth/user-not-found" ||
+        error.code === "auth/wrong-password"
+      ) {
+        setError("Incorrect email or password.");
+      } else if (error.code === "auth/too-many-requests") {
+        setError("Too many attempts. Please try again later.");
+      } else {
+        setError("Login failed. Please try again.");
+      }
+    } finally {
+      setLoading(false);
     }
-
-    // Check password
-    if (account.password !== password) {
-      return setError("Incorrect password. Please try again.");
-    }
-
-    // Login successful
-    onLogin({
-      name: account.name,
-      email: account.email,
-    });
-
-    nav("/");
   };
 
   return (
@@ -160,8 +177,13 @@ export default function Login({ onLogin, users = [] }) {
             </p>
           )}
 
-          <button className="btn btn-primary btn-block" type="submit">
-            Log In <ArrowRight size={22} />
+          <button
+            className="btn btn-primary btn-block"
+            type="submit"
+            disabled={loading || googleLoading}
+          >
+            {loading ? "Logging in..." : "Log In"}
+            {!loading && <ArrowRight size={22} />}
           </button>
         </form>
 
@@ -173,9 +195,10 @@ export default function Login({ onLogin, users = [] }) {
           className="btn btn-outline btn-block google-btn"
           type="button"
           onClick={handleGoogleLogin}
+          disabled={googleLoading || loading}
         >
           <GoogleLogo />
-          Continue with Google
+          {googleLoading ? "Signing in..." : "Continue with Google"}
         </button>
 
         <p className="switch">

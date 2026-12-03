@@ -1,9 +1,8 @@
 
-import { useRef, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
-import { ImagePlus, ChevronDown } from 'lucide-react'
-import { useApp } from '../context/AppContext.jsx'
-
+import { useRef, useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { ImagePlus, ChevronDown } from 'lucide-react';
+import { useApp } from '../context/AppContext.jsx';
 
 // Available categories
 const CATEGORIES = [
@@ -14,10 +13,9 @@ const CATEGORIES = [
   'Bags',
   'Books',
   'Home Decor',
-]
+];
 
-const CONDITIONS = ['Like New', 'Good', 'Fair']
-
+const CONDITIONS = ['Like New', 'Good', 'Fair'];
 
 // Different specifications for each category
 const CATEGORY_FIELDS = {
@@ -88,33 +86,32 @@ const CATEGORY_FIELDS = {
     { name: 'weight', label: 'Weight', placeholder: 'e.g. 500 g' },
     { name: 'style', label: 'Style', placeholder: 'e.g. Modern, Minimalist' },
   ],
-}
+};
 
-
-// Compress image before saving
-function compressImage(file, maxSize = 800) {
+// Compress image before saving it to Firestore
+function compressImage(file, maxSize = 600) {
   return new Promise((resolve) => {
-    const reader = new FileReader()
+    const reader = new FileReader();
 
     reader.onload = () => {
-      const img = new Image()
+      const img = new Image();
 
       img.onload = () => {
         const scale = Math.min(
           1,
           maxSize / Math.max(img.width, img.height)
-        )
+        );
 
-        const canvas = document.createElement('canvas')
+        const canvas = document.createElement('canvas');
 
-        canvas.width = Math.round(img.width * scale)
-        canvas.height = Math.round(img.height * scale)
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
 
-        const context = canvas.getContext('2d')
+        const context = canvas.getContext('2d');
 
         if (!context) {
-          resolve(reader.result)
-          return
+          resolve(null);
+          return;
         }
 
         context.drawImage(
@@ -123,40 +120,47 @@ function compressImage(file, maxSize = 800) {
           0,
           canvas.width,
           canvas.height
-        )
+        );
 
-        resolve(canvas.toDataURL('image/jpeg', 0.8))
-      }
+        const compressed = canvas.toDataURL('image/jpeg', 0.65);
 
-      img.onerror = () => resolve(reader.result)
-      img.src = reader.result
-    }
+        // Keep the image small enough for a Firestore document
+        if (compressed.length > 700 * 1024) {
+          resolve(null);
+          return;
+        }
 
-    reader.onerror = () => resolve(null)
-    reader.readAsDataURL(file)
-  })
+        resolve(compressed);
+      };
+
+      img.onerror = () => resolve(null);
+      img.src = reader.result;
+    };
+
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
 }
 
-
 export default function AddItem() {
-  const { addItem, user } = useApp()
+  const { addItem, user } = useApp();
 
-  const navigate = useNavigate()
-  const fileRef = useRef(null)
+  const navigate = useNavigate();
+  const fileRef = useRef(null);
 
-  const [photo, setPhoto] = useState(null)
-  const [dragging, setDragging] = useState(false)
+  const [photo, setPhoto] = useState(null);
+  const [dragging, setDragging] = useState(false);
 
-  const [name, setName] = useState('')
-  const [category, setCategory] = useState('')
-  const [condition, setCondition] = useState('Like New')
-  const [description, setDescription] = useState('')
-  const [location, setLocation] = useState('')
-  const [price, setPrice] = useState('')
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState('');
+  const [condition, setCondition] = useState('Like New');
+  const [description, setDescription] = useState('');
+  const [location, setLocation] = useState('');
+  const [price, setPrice] = useState('');
 
-  const [specifications, setSpecifications] = useState({})
-  const [errors, setErrors] = useState({})
-
+  const [specifications, setSpecifications] = useState({});
+  const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Handle uploaded image
   const handleFile = async (file) => {
@@ -164,88 +168,94 @@ export default function AddItem() {
       setErrors((prev) => ({
         ...prev,
         photo: 'Please choose an image file.',
-      }))
-      return
+      }));
+      return;
     }
 
     setErrors((prev) => ({
       ...prev,
       photo: undefined,
-    }))
+    }));
 
-    const compressedImage = await compressImage(file)
+    const compressedImage = await compressImage(file);
 
-    setPhoto(compressedImage)
-  }
+    if (!compressedImage) {
+      setPhoto(null);
 
+      setErrors((prev) => ({
+        ...prev,
+        photo: 'Could not process this image. Please choose another image.',
+      }));
+
+      return;
+    }
+
+    setPhoto(compressedImage);
+  };
 
   // Handle drag and drop
   const onDrop = (e) => {
-    e.preventDefault()
-    setDragging(false)
+    e.preventDefault();
+    setDragging(false);
 
-    handleFile(e.dataTransfer.files?.[0])
-  }
-
+    handleFile(e.dataTransfer.files?.[0]);
+  };
 
   // Handle specification inputs
   const handleSpecificationChange = (field, value) => {
     setSpecifications((prev) => ({
       ...prev,
       [field]: value,
-    }))
-  }
+    }));
+  };
 
+  // Submit product to Firestore
+  const onSubmit = async (e) => {
+    e.preventDefault();
 
-  // Submit product
-  const onSubmit = (e) => {
-    e.preventDefault()
+    if (isSubmitting) return;
 
-    const next = {}
+    const next = {};
 
     if (!photo) {
-      next.photo = 'Please upload a product photo.'
+      next.photo = 'Please upload a product photo.';
     }
 
     if (!name.trim()) {
-      next.name = 'Please enter the product name.'
+      next.name = 'Please enter the product name.';
     }
 
     if (!category) {
-      next.category = 'Please choose a category.'
+      next.category = 'Please choose a category.';
     }
 
     if (!location.trim()) {
-      next.location = 'Please enter the product location.'
+      next.location = 'Please enter the product location.';
     }
 
     if (
       price !== '' &&
       (Number(price) < 0 || Number.isNaN(Number(price)))
     ) {
-      next.price = 'Please enter a valid positive price.'
+      next.price = 'Please enter a valid positive price.';
     }
 
-    setErrors(next)
+    setErrors(next);
 
     if (Object.keys(next).length > 0) {
-      return
+      return;
     }
 
-
-    const numericPrice = price === '' ? 0 : Number(price)
-
+    const numericPrice = price === '' ? 0 : Number(price);
 
     // Remove empty specification fields
     const filledSpecifications = Object.fromEntries(
       Object.entries(specifications).filter(
         ([, value]) => value.trim() !== ''
       )
-    )
+    );
 
-
-    // Save product
-    addItem({
+    const productData = {
       name: name.trim(),
       category,
       condition,
@@ -255,14 +265,29 @@ export default function AddItem() {
       type: numericPrice > 0 ? 'sale' : 'donate',
       photo,
       specifications: filledSpecifications,
-    })
+    };
 
+    try {
+      setIsSubmitting(true);
 
-    navigate('/profile', {
-      state: { published: true },
-    })
-  }
+      // Wait until Firestore saves the product
+      await addItem(productData);
 
+      // Navigate only after successful saving
+      navigate('/profile', {
+        state: { published: true },
+      });
+    } catch (error) {
+      console.error('Publish product error:', error);
+
+      setErrors((prev) => ({
+        ...prev,
+        submit: error.message || 'Could not publish your product. Please try again.',
+      }));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   // Redirect if user is not logged in
   if (!user) {
@@ -274,12 +299,10 @@ export default function AddItem() {
           notice: 'Please log in to sell an item.',
         }}
       />
-    )
+    );
   }
 
-
-  const currentFields = CATEGORY_FIELDS[category] || []
-
+  const currentFields = CATEGORY_FIELDS[category] || [];
 
   return (
     <section className="container ru-page">
@@ -287,7 +310,6 @@ export default function AddItem() {
       <h1 className="ru-serif ru-page-title">
         Sell Your Item
       </h1>
-
 
       <form
         className="ru-form-card"
@@ -303,7 +325,6 @@ export default function AddItem() {
           Take a step towards sustainability
         </p>
 
-
         {/* Product Photo */}
         <label className="ru-label">
           Product photo
@@ -316,12 +337,12 @@ export default function AddItem() {
           onClick={() => fileRef.current?.click()}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
-              fileRef.current?.click()
+              fileRef.current?.click();
             }
           }}
           onDragOver={(e) => {
-            e.preventDefault()
-            setDragging(true)
+            e.preventDefault();
+            setDragging(true);
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
@@ -339,12 +360,12 @@ export default function AddItem() {
                 type="button"
                 className="ru-drop-remove"
                 onClick={(e) => {
-                  e.stopPropagation()
+                  e.stopPropagation();
 
-                  setPhoto(null)
+                  setPhoto(null);
 
                   if (fileRef.current) {
-                    fileRef.current.value = ''
+                    fileRef.current.value = '';
                   }
                 }}
               >
@@ -380,7 +401,6 @@ export default function AddItem() {
           </div>
         )}
 
-
         {/* Product Name and Category */}
         <div className="row g-3 mb-3">
 
@@ -406,7 +426,6 @@ export default function AddItem() {
 
           </div>
 
-
           <div className="col-md-6">
 
             <label className="ru-label" htmlFor="category">
@@ -424,8 +443,8 @@ export default function AddItem() {
                 }}
                 value={category}
                 onChange={(e) => {
-                  setCategory(e.target.value)
-                  setSpecifications({})
+                  setCategory(e.target.value);
+                  setSpecifications({});
                 }}
               >
 
@@ -467,7 +486,6 @@ export default function AddItem() {
 
         </div>
 
-
         {/* Condition */}
         <label className="ru-label">
           Condition
@@ -491,7 +509,6 @@ export default function AddItem() {
 
         </div>
 
-
         {/* Location */}
         <label className="ru-label" htmlFor="location">
           Location
@@ -512,7 +529,6 @@ export default function AddItem() {
             {errors.location}
           </div>
         )}
-
 
         {/* Category Specific Details */}
         {category && (
@@ -563,7 +579,6 @@ export default function AddItem() {
           </div>
         )}
 
-
         {/* Description */}
         <label className="ru-label" htmlFor="description">
           Description
@@ -576,7 +591,6 @@ export default function AddItem() {
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
-
 
         {/* Price */}
         <label className="ru-label" htmlFor="price">
@@ -604,17 +618,23 @@ export default function AddItem() {
           Leave it empty or 0 to donate the item.
         </div>
 
-
         {/* Publish Button */}
         <button
           type="submit"
           className="btn ru-btn ru-publish"
+          disabled={isSubmitting}
         >
-          Publish Item
+          {isSubmitting ? 'Publishing...' : 'Publish Item'}
         </button>
+
+        {errors.submit && (
+          <div className="ru-error mt-3" role="alert">
+            {errors.submit}
+          </div>
+        )}
 
       </form>
 
     </section>
-  )
+  );
 }

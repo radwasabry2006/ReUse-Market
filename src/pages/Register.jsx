@@ -3,12 +3,12 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { User, Mail, Lock, Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { signInWithGoogle, isGoogleConfigured } from '../firebase';
+import { registerWithEmail } from '../services/authService';
 import GoogleDemoDialog from '../components/GoogleDemoDialog.jsx';
 import LeafMark from '../components/LeafMark.jsx';
 import GoogleLogo from '../components/GoogleLogo.jsx';
 
-
-export default function Register({ onLogin, users = [], registerUser }) {
+export default function Register({ onLogin }) {
   const nav = useNavigate();
   const [showDemo, setShowDemo] = useState(false);
 
@@ -16,14 +16,15 @@ export default function Register({ onLogin, users = [], registerUser }) {
     name: '',
     email: '',
     password: '',
-    confirm: ''
+    confirm: '',
   });
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const set = k => e => {
+  const set = (k) => (e) => {
     setForm({ ...form, [k]: e.target.value });
     setError('');
   };
@@ -36,15 +37,13 @@ export default function Register({ onLogin, users = [], registerUser }) {
     try {
       setError('');
 
-      // Firebase returns the user directly
       const googleUser = await signInWithGoogle();
 
-      console.log('Google user:', googleUser);
-
       onLogin({
+        uid: googleUser.uid,
         name: googleUser.displayName || 'User',
         email: googleUser.email,
-        photoURL: googleUser.photoURL
+        photoURL: googleUser.photoURL,
       });
 
       nav('/');
@@ -59,62 +58,62 @@ export default function Register({ onLogin, users = [], registerUser }) {
     }
   };
 
-  const submit = e => {
+  const submit = async (e) => {
     e.preventDefault();
 
     const name = form.name.trim();
     const email = form.email.trim().toLowerCase();
     const password = form.password;
 
-    // Check name
     if (!name) {
       return setError('Enter your full name.');
     }
 
-    // Check email format
     if (!/^\S+@\S+\.\S+$/.test(email)) {
       return setError('Enter a valid email address.');
     }
 
-    // Check password length
     if (password.length < 6) {
       return setError('Password must be at least 6 characters.');
     }
 
-    // Check password confirmation
     if (password !== form.confirm) {
       return setError('Passwords do not match.');
     }
 
-    // Check if email already exists
-    const emailExists = users.some(
-  user =>
-    String(user.email || '').trim().toLowerCase() === email
-);
+    try {
+      setLoading(true);
+      setError('');
 
-    if (emailExists) {
-      return setError(
-        'This email is already registered. Please log in.'
+      const firebaseUser = await registerWithEmail(
+        name,
+        email,
+        password
       );
+
+      onLogin({
+        uid: firebaseUser.uid,
+        name: firebaseUser.displayName || name,
+        email: firebaseUser.email,
+        photoURL: firebaseUser.photoURL,
+      });
+
+      nav('/');
+    } catch (error) {
+      console.error('Registration error:', error);
+
+      if (error.code === 'auth/email-already-in-use') {
+        setError('This email is already registered. Please log in.');
+      } else if (error.code === 'auth/invalid-email') {
+        setError('Enter a valid email address.');
+      } else if (error.code === 'auth/weak-password') {
+        setError('Password must be at least 6 characters.');
+      } else {
+        setError('Registration failed. Please try again.');
+      }
+    } finally {
+      setLoading(false);
     }
-
-    // Create new account
-    const newUser = {
-      name,
-      email,
-      password
-    };
-
-    // Save account
-    registerUser(newUser)
-
-    // Log in the new user
-    onLogin({
-      name: newUser.name,
-      email: newUser.email
-    });
-
-    nav('/');
   };
 
   return (
@@ -154,7 +153,6 @@ export default function Register({ onLogin, users = [], registerUser }) {
             />
           </div>
 
-          {/* Password */}
           <div className="field pw">
             <Lock className="field-icon" size={24} strokeWidth={1.8} />
             <input
@@ -177,7 +175,6 @@ export default function Register({ onLogin, users = [], registerUser }) {
             </button>
           </div>
 
-          {/* Confirm Password */}
           <div className="field pw">
             <Lock className="field-icon" size={24} strokeWidth={1.8} />
             <input
@@ -209,8 +206,10 @@ export default function Register({ onLogin, users = [], registerUser }) {
           <button
             className="btn btn-primary btn-block"
             type="submit"
+            disabled={loading}
           >
-            Create Account <ArrowRight size={22} />
+            {loading ? 'Creating account...' : 'Create Account'}
+            {!loading && <ArrowRight size={22} />}
           </button>
         </form>
 

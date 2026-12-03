@@ -1,5 +1,5 @@
 
-import { useParams, Link } from 'react-router-dom'
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Heart,
   MapPin,
@@ -8,11 +8,10 @@ import {
   Package,
   UserRound,
   CheckCircle,
-} from 'lucide-react'
+} from 'lucide-react';
 
-import { popularItems } from '../data/popularItems'
-import { useApp } from '../context/AppContext'
-
+import { popularItems } from '../data/popularItems';
+import { useApp } from '../context/AppContext';
 
 // Specifications for each category
 const categorySpecifications = {
@@ -104,11 +103,11 @@ const categorySpecifications = {
     { key: 'weight', label: 'Weight' },
     { key: 'style', label: 'Style' },
   ],
-}
-
+};
 
 export default function ProductDetails() {
-  const { id } = useParams()
+  const { id } = useParams();
+  const navigate = useNavigate();
 
   const {
     items,
@@ -117,13 +116,28 @@ export default function ProductDetails() {
     toggleFavorite,
     cart,
     toggleCart,
-  } = useApp()
+    productsLoading,
+  } = useApp();
 
-  // Find the product in static products or user-added products
-  const product = [
-    ...popularItems,
-    ...items,
-  ].find((item) => String(item.id) === String(id))
+  // Find product in Firestore products or default products
+  const product = [...popularItems, ...items].find(
+    (item) => String(item.id) === String(id)
+  );
+
+  const needLogin = (message) => {
+    navigate('/login', {
+      state: { notice: message },
+    });
+  };
+
+  // Wait until Firestore products finish loading
+  if (productsLoading) {
+    return (
+      <section className="container py-5 text-center">
+        <p className="text-muted">Loading product details...</p>
+      </section>
+    );
+  }
 
   // Product not found
   if (!product) {
@@ -142,33 +156,65 @@ export default function ProductDetails() {
           Back to Explore
         </Link>
       </section>
-    )
+    );
   }
 
-  const isFavorite = favorites.includes(product.id)
+  const isFavorite = favorites.some(
+    (favoriteId) => String(favoriteId) === String(product.id)
+  );
 
   const isInCart = cart.some(
     (item) => String(item.id) === String(product.id)
-  )
+  );
 
-  const isDonation = String(product.type).toLowerCase().includes('donat')
+  const isDonation = String(product.type || '')
+    .toLowerCase()
+    .includes('donat');
 
-  const productImage = product.image || product.photo
+  const productImage = product.photo || product.image;
 
-  const specifications = product.specifications || {}
+  const specifications = product.specifications || {};
 
-  const fields = categorySpecifications[product.category] || []
+  const fields = categorySpecifications[product.category] || [];
 
-  const visibleSpecifications = fields.filter(
-    (field) => specifications[field.key] !== undefined &&
-      specifications[field.key] !== null &&
-      specifications[field.key] !== ''
-  )
+  const visibleSpecifications = fields.filter((field) => {
+    const value = specifications[field.key];
 
-  const sellerName =
-    product.owner && user?.email === product.owner
-      ? 'You'
-      : 'ReUse Market Member'
+    return (
+      value !== undefined &&
+      value !== null &&
+      value !== ''
+    );
+  });
+
+  const sellerEmail = product.ownerEmail || product.owner || '';
+
+  const isMyProduct =
+    user?.email &&
+    sellerEmail &&
+    user.email.toLowerCase() === sellerEmail.toLowerCase();
+
+  const sellerName = isMyProduct
+    ? 'You'
+    : 'ReUse Market Member';
+
+  const handleAddToCart = () => {
+    if (!user) {
+      needLogin('Please log in to add items to your cart.');
+      return;
+    }
+
+    toggleCart(product);
+  };
+
+  const handleFavorite = () => {
+    if (!user) {
+      needLogin('Please log in to save favorites.');
+      return;
+    }
+
+    toggleFavorite(product.id);
+  };
 
   return (
     <section className="container py-5">
@@ -210,7 +256,6 @@ export default function ProductDetails() {
 
         </div>
 
-
         {/* Product Information - Right Side */}
         <div className="col-lg-7">
 
@@ -233,12 +278,10 @@ export default function ProductDetails() {
 
           </div>
 
-
           {/* Product Name */}
           <h1 className="fw-bold mb-3">
             {product.name}
           </h1>
-
 
           {/* Price */}
           <div className="mb-3">
@@ -248,13 +291,15 @@ export default function ProductDetails() {
                 Free
               </h3>
             ) : (
-              <h3 className="fw-bold mb-0" style={{ color: '#198754' }}>
-                {Number(product.price).toLocaleString()} EGP
+              <h3
+                className="fw-bold mb-0"
+                style={{ color: '#198754' }}
+              >
+                {Number(product.price || 0).toLocaleString()} EGP
               </h3>
             )}
 
           </div>
-
 
           {/* Condition and Location */}
           <div className="d-flex flex-wrap gap-3 mb-4">
@@ -266,14 +311,14 @@ export default function ProductDetails() {
 
             <div className="d-flex align-items-center gap-2 text-muted">
               <MapPin size={18} />
-              <span>{product.location || 'Location not specified'}</span>
+              <span>
+                {product.location || 'Location not specified'}
+              </span>
             </div>
 
           </div>
 
-
           <hr />
-
 
           {/* Description */}
           <div className="mb-4">
@@ -290,7 +335,6 @@ export default function ProductDetails() {
             </p>
 
           </div>
-
 
           {/* Specifications */}
           {visibleSpecifications.length > 0 && (
@@ -326,9 +370,7 @@ export default function ProductDetails() {
             </div>
           )}
 
-
           <hr />
-
 
           {/* Seller Information */}
           <div className="mb-4">
@@ -365,14 +407,13 @@ export default function ProductDetails() {
 
           </div>
 
-
           {/* Action Buttons */}
           <div className="d-flex flex-wrap gap-3 mt-4">
 
             <button
               type="button"
               className="btn ru-btn flex-grow-1 py-3"
-              onClick={() => toggleCart(product)}
+              onClick={handleAddToCart}
             >
               <ShoppingCart size={18} className="me-2" />
 
@@ -382,7 +423,7 @@ export default function ProductDetails() {
             <button
               type="button"
               className="btn btn-outline-success py-3 px-4"
-              onClick={() => toggleFavorite(product.id)}
+              onClick={handleFavorite}
               aria-label="Toggle favorite"
             >
               <Heart
@@ -398,5 +439,5 @@ export default function ProductDetails() {
       </div>
 
     </section>
-  )
+  );
 }

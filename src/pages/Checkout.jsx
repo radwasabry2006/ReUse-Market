@@ -1,79 +1,92 @@
 
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   CheckCircle,
   MapPin,
   Phone,
   UserRound,
   ShoppingBag,
-} from 'lucide-react'
+} from 'lucide-react';
 
-import { useApp } from '../context/AppContext.jsx'
+import { useApp } from '../context/AppContext.jsx';
 
 export default function Checkout() {
-  const { cart, clearCart } = useApp()
+  const { cart, placeOrder } = useApp();
 
-  const [customerName, setCustomerName] = useState('')
-  const [phone, setPhone] = useState('')
-  const [address, setAddress] = useState('')
-  const [notes, setNotes] = useState('')
-  const [orderPlaced, setOrderPlaced] = useState(false)
-  const [error, setError] = useState('')
+  const [customerName, setCustomerName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [notes, setNotes] = useState('');
+  const [orderPlaced, setOrderPlaced] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   const total = cart.reduce(
-  (sum, item) => sum + (Number(item.price) || 0) * (item.quantity || 1),
-  0
-)
+    (sum, item) =>
+      sum + (Number(item.price) || 0) * (item.quantity || 1),
+    0
+  );
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
 
     if (!customerName.trim() || !phone.trim() || !address.trim()) {
-      setError('Please fill in your name, phone number, and address.')
-      return
+      setError('Please fill in your name, phone number, and address.');
+      return;
     }
 
     if (cart.length === 0) {
-      setError('Your cart is empty.')
-      return
+      setError('Your cart is empty.');
+      return;
     }
 
-    // Demo checkout: no real payment or backend order is created.
-    clearCart()
-    setOrderPlaced(true)
-  }
+    try {
+      setIsSubmitting(true);
+
+      await placeOrder({
+        customerName: customerName.trim(),
+        phone: phone.trim(),
+        address: address.trim(),
+        notes: notes.trim(),
+      });
+
+      setOrderPlaced(true);
+    } catch (err) {
+      console.error('Order failed:', err);
+      setError(
+        err.message || 'Something went wrong while placing your order.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   if (orderPlaced) {
     return (
       <section className="container py-5 text-center">
-
-        <CheckCircle
-          size={75}
-          className="text-success mb-3"
-        />
+        <CheckCircle size={75} className="text-success mb-3" />
 
         <h1 className="fw-bold">
           Order Placed Successfully!
         </h1>
 
         <p className="text-muted mt-3">
-          Thank you for choosing ReUse Market.
-          Your demo order has been completed.
+          Your order has been saved successfully.
+          The products are now reserved for your order.
         </p>
 
         <Link to="/explore" className="btn ru-btn mt-3">
           Continue Exploring
         </Link>
-
       </section>
-    )
+    );
   }
 
   if (cart.length === 0) {
     return (
       <section className="container py-5 text-center">
-
         <ShoppingBag size={60} className="text-secondary mb-3" />
 
         <h2 className="fw-bold">Your Cart is Empty</h2>
@@ -85,38 +98,28 @@ export default function Checkout() {
         <Link to="/explore" className="btn ru-btn mt-3">
           Explore Products
         </Link>
-
       </section>
-    )
+    );
   }
 
   return (
     <section className="container py-5">
-
-      <h1 className="fw-bold mb-2">
-        Checkout
-      </h1>
+      <h1 className="fw-bold mb-2">Checkout</h1>
 
       <p className="text-muted mb-4">
         Enter your delivery details to complete your order.
       </p>
 
       <div className="row g-4">
-
-        {/* Customer Information */}
         <div className="col-lg-7">
-
           <form
             className="card border-0 shadow-sm rounded-4"
             onSubmit={handleSubmit}
           >
-
             <div className="card-body p-4">
-
               <h4 className="fw-bold mb-4">
                 Delivery Information
               </h4>
-
 
               <label className="form-label fw-semibold">
                 Full Name
@@ -136,7 +139,6 @@ export default function Checkout() {
                 />
               </div>
 
-
               <label className="form-label fw-semibold">
                 Phone Number
               </label>
@@ -154,7 +156,6 @@ export default function Checkout() {
                   onChange={(e) => setPhone(e.target.value)}
                 />
               </div>
-
 
               <label className="form-label fw-semibold">
                 Delivery Address
@@ -174,7 +175,6 @@ export default function Checkout() {
                 />
               </div>
 
-
               <label className="form-label fw-semibold">
                 Additional Notes (Optional)
               </label>
@@ -187,12 +187,11 @@ export default function Checkout() {
                 onChange={(e) => setNotes(e.target.value)}
               />
 
-
               <div className="bg-light rounded-3 p-3 mb-3">
                 <strong>Payment Method</strong>
 
                 <p className="text-muted mb-0 mt-1">
-                  Cash on Delivery (Demo)
+                  Cash on Delivery
                 </p>
               </div>
 
@@ -205,24 +204,17 @@ export default function Checkout() {
               <button
                 type="submit"
                 className="btn ru-btn w-100 py-3"
+                disabled={isSubmitting}
               >
-                Confirm Order
+                {isSubmitting ? 'Placing Order...' : 'Confirm Order'}
               </button>
-
             </div>
-
           </form>
-
         </div>
 
-
-        {/* Order Summary */}
         <div className="col-lg-5">
-
           <div className="card border-0 shadow-sm rounded-4">
-
             <div className="card-body p-4">
-
               <h4 className="fw-bold mb-4">
                 Your Order
               </h4>
@@ -233,7 +225,9 @@ export default function Checkout() {
                   className="d-flex justify-content-between gap-3 mb-3"
                 >
                   <div>
-                    <strong>{item.name} × {item.quantity || 1}</strong>
+                    <strong>
+                      {item.name} × {item.quantity || 1}
+                    </strong>
 
                     <small className="d-block text-muted">
                       {item.category}
@@ -242,7 +236,9 @@ export default function Checkout() {
 
                   <span className="fw-semibold text-nowrap">
                     {Number(item.price) > 0
-                      ? `${(Number(item.price) * (item.quantity || 1)).toLocaleString()} EGP`
+                      ? `${(
+                          Number(item.price) * (item.quantity || 1)
+                        ).toLocaleString()} EGP`
                       : 'Free'}
                   </span>
                 </div>
@@ -259,17 +255,12 @@ export default function Checkout() {
               </div>
 
               <p className="text-muted small mt-3 mb-0">
-                Delivery charges are not included in this demo.
+                Delivery charges are not included.
               </p>
-
             </div>
-
           </div>
-
         </div>
-
       </div>
-
     </section>
-  )
+  );
 }

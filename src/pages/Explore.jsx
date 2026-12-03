@@ -19,7 +19,7 @@ const categories = [
   "Books",
   "Home Decor",
   "Electronics",
-  'Home Appliances',
+  "Home Appliances",
 ];
 
 export default function Explore() {
@@ -30,6 +30,7 @@ export default function Explore() {
     cart,
     toggleCart,
     items,
+    productsLoading,
   } = useApp();
 
   const navigate = useNavigate();
@@ -42,35 +43,63 @@ export default function Explore() {
     navigate("/login", { state: { notice: message } });
   };
 
-  // Combine default products and user-added products
-  const allItems = useMemo(
-    () => [...items, ...popularItems],
-    [items]
-  );
+  // Combine Firestore products with default demo products
+  const { demoSoldIds } = useApp();
+
+const allItems = useMemo(
+  () => [
+    ...items,
+    ...popularItems.filter(
+      (item) => !demoSoldIds.includes(String(item.id))
+    ),
+  ],
+  [items, demoSoldIds]
+);
 
   const filteredItems = useMemo(() => {
     const searchText = query.trim().toLowerCase();
 
     const result = allItems.filter((item) => {
-      const matchesSearch = item.name
-        ?.toLowerCase()
-        .includes(searchText);
+  const isAvailable =
+    !item.status || item.status === 'available';
 
-      const matchesCategory =
-        category === "All" || item.category === category;
+  const matchesSearch =
+    item.name?.toLowerCase().includes(searchText);
 
-      return matchesSearch && matchesCategory;
-    });
+  const matchesCategory =
+    category === "All" || item.category === category;
+
+  return isAvailable && matchesSearch && matchesCategory;
+});
 
     if (sort === "low") {
-      result.sort((a, b) => a.price - b.price);
-    } else if (sort === "high") {
-      result.sort((a, b) => b.price - a.price);
-    } else if (sort === "newest") {
       result.sort(
-        (a, b) =>
-          (b.added || b.id || 0) - (a.added || a.id || 0)
+        (a, b) => Number(a.price || 0) - Number(b.price || 0)
       );
+    } else if (sort === "high") {
+      result.sort(
+        (a, b) => Number(b.price || 0) - Number(a.price || 0)
+      );
+    } else if (sort === "newest") {
+      result.sort((a, b) => {
+        const getTime = (item) => {
+          if (item.createdAt?.toMillis) {
+            return item.createdAt.toMillis();
+          }
+
+          if (item.createdAt?.seconds) {
+            return item.createdAt.seconds * 1000;
+          }
+
+          if (item.added) {
+            return new Date(item.added).getTime() || 0;
+          }
+
+          return 0;
+        };
+
+        return getTime(b) - getTime(a);
+      });
     }
 
     return result;
@@ -138,7 +167,11 @@ export default function Explore() {
         </div>
 
         {/* Products */}
-        {filteredItems.length === 0 ? (
+        {productsLoading ? (
+          <div className="text-center py-5">
+            <p>Loading products...</p>
+          </div>
+        ) : filteredItems.length === 0 ? (
           <div className="text-center py-5">
             <h3 className="ru-serif">No products found</h3>
             <p>Try another search or category.</p>
@@ -146,13 +179,19 @@ export default function Explore() {
         ) : (
           <div className="row g-3 g-lg-4">
             {filteredItems.map((item) => {
-              const isFav = favorites.includes(item.id);
+              const isFav = favorites.some(
+                (id) => String(id) === String(item.id)
+              );
+
               const inCart = cart.some(
-                (c) => c.id === item.id
+                (c) => String(c.id) === String(item.id)
               );
 
               return (
-                <div className="col-12 col-sm-6 col-lg-3" key={item.id}>
+                <div
+                  className="col-12 col-sm-6 col-lg-3"
+                  key={item.id}
+                >
                   <article className="ru-card">
                     <div className="ru-card-img">
                       <img
@@ -189,10 +228,12 @@ export default function Explore() {
                     </div>
 
                     <div className="ru-card-body">
-                      <h3 className="ru-card-name">{item.name}</h3>
+                      <h3 className="ru-card-name">
+                        {item.name}
+                      </h3>
 
                       <p className="ru-card-price">
-                        {item.price > 0
+                        {Number(item.price) > 0
                           ? `EGP ${item.price}`
                           : "Free"}
                       </p>
@@ -200,8 +241,10 @@ export default function Explore() {
                       <div className="ru-card-meta">
                         <span>
                           <MapPin size={14} />
-                          {item.location || "Location not specified"}
+                          {item.location ||
+                            "Location not specified"}
                         </span>
+
                         <span>{item.condition}</span>
                       </div>
 

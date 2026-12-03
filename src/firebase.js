@@ -1,47 +1,71 @@
 
+import { initializeApp, getApps, getApp } from 'firebase/app';
+
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+} from 'firebase/auth';
+
+import { getFirestore } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
+
+// Firebase Configuration
 const firebaseConfig = {
   apiKey: 'AIzaSyByIYfRU_TU5o04Qe0fHrOnkU8lLL4fQC0',
   authDomain: 'reuse-market-39cc3.firebaseapp.com',
   projectId: 'reuse-market-39cc3',
+
+  // Replace this with your actual Storage bucket name
+  storageBucket: 'YOUR_STORAGE_BUCKET_NAME',
+
   appId: '1:220608765215:web:75ae0568b24d4a2c91242a',
-}
+};
 
-const isConfigured = Object.values(firebaseConfig).every(Boolean);
+// Initialize Firebase
+const app = getApps().length
+  ? getApp()
+  : initializeApp(firebaseConfig);
 
-export const isGoogleConfigured = isConfigured;
+// Initialize Authentication
+export const auth = getAuth(app);
 
+// Initialize Firestore
+export const db = getFirestore(app);
+
+// Initialize Firebase Storage
+export const storage = getStorage(app);
+
+// Google Provider
+export const googleProvider = new GoogleAuthProvider();
+
+googleProvider.setCustomParameters({
+  prompt: 'select_account',
+});
+
+// Google Configuration
+export const isGoogleConfigured = Boolean(
+  firebaseConfig.apiKey &&
+  firebaseConfig.authDomain &&
+  firebaseConfig.projectId &&
+  firebaseConfig.appId
+);
+
+// Google Sign In
 export async function signInWithGoogle() {
-  if (!isConfigured) {
+  if (!isGoogleConfigured) {
     const error = new Error(
-      "Google sign-in isn't set up yet. Please use email and password."
+      'Google sign-in is not configured.'
     );
+
     error.code = 'not-configured';
     throw error;
   }
 
-  const { initializeApp, getApps, getApp } = await import('firebase/app');
-
-  const {
-    getAuth,
-    GoogleAuthProvider,
-    signInWithPopup,
-  } = await import('firebase/auth');
-
-  // Reuse the existing Firebase app instead of initializing it again
-  const app = getApps().length
-    ? getApp()
-    : initializeApp(firebaseConfig);
-
-  const auth = getAuth(app);
-
-  const provider = new GoogleAuthProvider();
-
-  // Show the Google account chooser every time
-  provider.setCustomParameters({
-    prompt: 'select_account',
-  });
-
-  const result = await signInWithPopup(auth, provider);
+  const result = await signInWithPopup(
+    auth,
+    googleProvider
+  );
 
   return result.user;
 }
