@@ -1,9 +1,8 @@
+
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ShoppingCart,
   Trash2,
-  Plus,
-  Minus,
   ArrowLeft,
   ShoppingBag,
 } from 'lucide-react'
@@ -11,15 +10,14 @@ import {
 import { useApp } from '../context/AppContext.jsx'
 
 export default function Cart() {
-  const { cart, toggleCart, updateQuantity } = useApp()
+  const { cart, toggleCart } = useApp()
   const navigate = useNavigate()
 
+  // كل منتج مستعمل عبارة عن قطعة واحدة فقط
   const total = cart.reduce(
-    (sum, item) => sum + (Number(item.price) || 0) * (item.quantity || 1),
+    (sum, item) => sum + (Number(item.price) || 0),
     0
   )
-
-  const totalItems = cart.reduce((n, item) => n + (item.quantity || 1), 0)
 
   const handleCheckout = () => {
     navigate('/checkout')
@@ -66,7 +64,6 @@ export default function Cart() {
 
         {/* Cart Items */}
         <div className="col-lg-8">
-
           <div className="d-flex flex-column gap-3">
 
             {cart.map((item) => (
@@ -75,7 +72,6 @@ export default function Cart() {
                 className="card border-0 shadow-sm rounded-4"
               >
                 <div className="card-body p-3">
-
                   <div className="row align-items-center g-3">
 
                     <div className="col-4 col-md-3">
@@ -97,7 +93,6 @@ export default function Cart() {
                     </div>
 
                     <div className="col-8 col-md-9">
-
                       <div className="d-flex justify-content-between gap-2">
 
                         <div>
@@ -126,38 +121,9 @@ export default function Cart() {
                         </button>
 
                       </div>
-
-                      <div className="d-flex align-items-center gap-2 mt-3">
-
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-secondary"
-                          onClick={() => updateQuantity(item.id, -1)}
-                          disabled={(item.quantity || 1) === 1}
-                          aria-label="Decrease quantity"
-                        >
-                          <Minus size={15} />
-                        </button>
-
-                        <span className="fw-semibold">
-                          {(item.quantity || 1)}
-                        </span>
-
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-secondary"
-                          onClick={() => updateQuantity(item.id, 1)}
-                          aria-label="Increase quantity"
-                        >
-                          <Plus size={15} />
-                        </button>
-
-                      </div>
-
                     </div>
 
                   </div>
-
                 </div>
               </div>
             ))}
@@ -165,10 +131,8 @@ export default function Cart() {
           </div>
         </div>
 
-
         {/* Order Summary */}
         <div className="col-lg-4">
-
           <div className="card border-0 shadow-sm rounded-4">
             <div className="card-body p-4">
 
@@ -178,7 +142,7 @@ export default function Cart() {
 
               <div className="d-flex justify-content-between mb-3">
                 <span className="text-muted">Items</span>
-                <span>{totalItems}</span>
+                <span>{cart.length}</span>
               </div>
 
               <div className="d-flex justify-content-between mb-3">
@@ -210,7 +174,6 @@ export default function Cart() {
 
             </div>
           </div>
-
         </div>
 
       </div>
