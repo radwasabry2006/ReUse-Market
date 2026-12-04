@@ -880,17 +880,24 @@ textarea.ru-input {
   word-break: break-all;
 }
 .ru-profile-head .ru-btn {
-  margin-left: auto;
   box-shadow: 0 6px 14px rgba(18, 105, 79, 0.3);
+}
+.ru-profile-actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-left: auto;
 }
 @media (max-width: 767.98px) {
   .ru-profile-head {
     flex-wrap: wrap;
     padding: 1.5rem;
   }
-  .ru-profile-head .ru-btn {
+  .ru-profile-actions {
     margin-left: 0;
     width: 100%;
+  }
+  .ru-profile-actions .ru-btn {
+    flex: 1;
   }
 }
 .ru-stat {

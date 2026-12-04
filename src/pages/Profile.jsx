@@ -404,17 +404,19 @@ export default function Profile() {
           <p className="ru-profile-email">{user.email}</p>
         </div>
 
-        <button
-          type="button"
-          className="btn ru-btn"
-          onClick={handleEditProfile}
-        >
-          <Pencil size={17} /> Edit Profile
-        </button>
+        <div className="ru-profile-actions">
+          <button
+            type="button"
+            className="btn ru-btn"
+            onClick={handleEditProfile}
+          >
+            <Pencil size={17} /> Edit Profile
+          </button>
 
-        <Link to="/add-item" className="btn ru-btn">
-          <Plus size={18} /> Add Item
-        </Link>
+          <Link to="/add-item" className="btn ru-btn">
+            <Plus size={18} /> Add Item
+          </Link>
+        </div>
       </div>
 
       {photoError && (
