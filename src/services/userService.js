@@ -7,14 +7,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 
-import {
-  ref,
-  uploadString,
-  getDownloadURL,
-  deleteObject,
-} from 'firebase/storage';
-
-import { db, storage } from '../firebase';
+import { db } from '../firebase';
 
 // Create or save a user's profile
 export async function saveUserProfile(user, extraData = {}) {
@@ -71,50 +64,39 @@ export async function updateUserProfile(userId, updates) {
   });
 }
 
-// Upload profile photo to Firebase Storage
+// Save profile photo directly in Firestore
 export async function uploadUserPhoto(userId, imageData) {
   if (!userId || !imageData) {
     throw new Error('User ID and image are required.');
   }
 
-  const photoRef = ref(
-    storage,
-    `users/${userId}/profile-photo`
-  );
+  if (!imageData.startsWith('data:image/')) {
+    throw new Error('Invalid image format.');
+  }
 
-  await uploadString(photoRef, imageData, 'data_url');
-
-  const photoURL = await getDownloadURL(photoRef);
+  // Keep the image safely below Firestore's document size limit
+  if (imageData.length > 700 * 1024) {
+    throw new Error(
+      'Image is too large. Please choose a smaller image.'
+    );
+  }
 
   await setDoc(
     doc(db, 'users', userId),
     {
-      photoURL,
+      photoURL: imageData,
       updatedAt: serverTimestamp(),
     },
     { merge: true }
   );
 
-  return photoURL;
+  return imageData;
 }
 
-// Remove profile photo from Firebase Storage
+// Remove profile photo
 export async function removeUserPhoto(userId) {
   if (!userId) {
     throw new Error('User ID is required.');
-  }
-
-  const photoRef = ref(
-    storage,
-    `users/${userId}/profile-photo`
-  );
-
-  try {
-    await deleteObject(photoRef);
-  } catch (error) {
-    if (error.code !== 'storage/object-not-found') {
-      throw error;
-    }
   }
 
   await setDoc(
