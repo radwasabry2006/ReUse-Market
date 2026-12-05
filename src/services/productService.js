@@ -8,13 +8,16 @@ import {
   updateDoc,
   deleteDoc,
   query,
+  where,
   orderBy,
   serverTimestamp,
+  writeBatch,
 } from 'firebase/firestore';
 
 import { db } from '../firebase';
 
 const productsCollection = collection(db, 'products');
+const ordersCollection = collection(db, 'orders');
 
 // Maximum image size: 250 KB
 const MAX_IMAGE_SIZE = 250 * 1024;
@@ -23,7 +26,6 @@ const MAX_IMAGE_SIZE = 250 * 1024;
 async function compressImage(imageData) {
   if (!imageData) return '';
 
-  // Keep existing image URLs
   if (
     imageData.startsWith('http://') ||
     imageData.startsWith('https://')
@@ -39,10 +41,8 @@ async function compressImage(imageData) {
 
   await new Promise((resolve, reject) => {
     image.onload = resolve;
-    image.onerror = () => reject(
-      new Error('Could not load the selected image.')
-    );
-
+    image.onerror = () =>
+      reject(new Error('Could not load the selected image.'));
     image.src = imageData;
   });
 
@@ -56,7 +56,6 @@ async function compressImage(imageData) {
   let width = image.width;
   let height = image.height;
 
-  // Resize large images
   const maxDimension = 800;
 
   if (width > maxDimension || height > maxDimension) {
@@ -88,16 +87,14 @@ async function compressImage(imageData) {
           const reader = new FileReader();
 
           reader.onload = () => resolve(reader.result);
-          reader.onerror = () => reject(
-            new Error('Could not read compressed image.')
-          );
+          reader.onerror = () =>
+            reject(new Error('Could not read compressed image.'));
 
           reader.readAsDataURL(blob);
         });
       }
     }
 
-    // Reduce dimensions and try again
     width = Math.round(width * 0.8);
     height = Math.round(height * 0.8);
   }
@@ -113,7 +110,6 @@ export async function addProduct(product, user) {
     throw new Error('You must be logged in to add a product.');
   }
 
-  // Compress image before saving
   const photo = await compressImage(product.photo);
 
   const productData = {
@@ -128,10 +124,7 @@ export async function addProduct(product, user) {
     updatedAt: serverTimestamp(),
   };
 
-  const result = await addDoc(
-    productsCollection,
-    productData
-  );
+  const result = await addDoc(productsCollection, productData);
 
   return {
     id: result.id,
@@ -163,9 +156,7 @@ export async function getProductById(productId) {
   const productRef = doc(db, 'products', productId);
   const snapshot = await getDoc(productRef);
 
-  if (!snapshot.exists()) {
-    return null;
-  }
+  if (!snapshot.exists()) return null;
 
   return {
     id: snapshot.id,
@@ -194,14 +185,11 @@ export async function updateProduct(productId, updates, user) {
 
   const updatedData = { ...updates };
 
-  // Compress a newly selected image
   if (
     updatedData.photo &&
     updatedData.photo !== currentProduct.photo
   ) {
-    updatedData.photo = await compressImage(
-      updatedData.photo
-    );
+    updatedData.photo = await compressImage(updatedData.photo);
   }
 
   await updateDoc(productRef, {
@@ -210,7 +198,7 @@ export async function updateProduct(productId, updates, user) {
   });
 }
 
-// Delete a product
+// Delete product and all related orders
 export async function deleteProduct(productId, user) {
   if (!user?.uid) {
     throw new Error('You must be logged in.');
@@ -229,7 +217,23 @@ export async function deleteProduct(productId, user) {
     throw new Error('You cannot delete this product.');
   }
 
-  // Product image is stored inside Firestore,
-  // so there is no separate image file to delete.
-  await deleteDoc(productRef);
+  // Find all orders related to this product and seller
+  const relatedOrdersQuery = query(
+    ordersCollection,
+    where('productId', '==', productId),
+    where('sellerId', '==', user.uid)
+  );
+
+  const ordersSnapshot = await getDocs(relatedOrdersQuery);
+
+  // Delete orders and product together
+  const batch = writeBatch(db);
+
+  ordersSnapshot.docs.forEach((orderDocument) => {
+    batch.delete(orderDocument.ref);
+  });
+
+  batch.delete(productRef);
+
+  await batch.commit();
 }

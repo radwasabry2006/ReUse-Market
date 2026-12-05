@@ -87,7 +87,7 @@ service cloud.firestore {
         && request.resource.data.productId == resource.data.productId
         && request.resource.data.diff(resource.data)
           .affectedKeys()
-          .hasOnly(['status'])
+          .hasOnly(['status', 'updatedAt'])
         && (
           (
             resource.data.status == 'pending'
@@ -101,7 +101,8 @@ service cloud.firestore {
         );
 
       // Orders cannot be deleted from the client
-      allow delete: if false;
+      allow delete: if isSignedIn()
+      && resource.data.sellerId == request.auth.uid;
     }
 
   }

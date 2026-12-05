@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { useEffect, useState } from "react";
+import { Link, Navigate, useLocation } from "react-router-dom";
 
 import {
   Plus,
@@ -13,15 +13,15 @@ import {
   XCircle,
   Clock,
   ShoppingBag,
-} from 'lucide-react';
+} from "lucide-react";
 
-import { useApp } from '../context/AppContext.jsx';
-import { getUserProfile } from '../services/userService';
+import { useApp } from "../context/AppContext.jsx";
+import { getUserProfile } from "../services/userService";
 import {
   getSellerOrders,
   updateOrderStatus,
   getBuyerOrders,
-} from '../services/orderService';
+} from "../services/orderService";
 
 // Compress image before saving it
 function compressImage(file) {
@@ -32,7 +32,7 @@ function compressImage(file) {
       const image = new Image();
 
       image.onload = () => {
-        const canvas = document.createElement('canvas');
+        const canvas = document.createElement("canvas");
         const maxSize = 512;
 
         let width = image.width;
@@ -49,43 +49,37 @@ function compressImage(file) {
         canvas.width = width;
         canvas.height = height;
 
-        const context = canvas.getContext('2d');
+        const context = canvas.getContext("2d");
 
         if (!context) {
-          reject(new Error('Could not process this image.'));
+          reject(new Error("Could not process this image."));
           return;
         }
 
         context.drawImage(image, 0, 0, width, height);
 
-        resolve(canvas.toDataURL('image/jpeg', 0.75));
+        resolve(canvas.toDataURL("image/jpeg", 0.75));
       };
 
-      image.onerror = () => reject(new Error('Invalid image file.'));
+      image.onerror = () => reject(new Error("Invalid image file."));
       image.src = reader.result;
     };
 
-    reader.onerror = () => reject(new Error('Could not read this image.'));
+    reader.onerror = () => reject(new Error("Could not read this image."));
     reader.readAsDataURL(file);
   });
 }
 
 export default function Profile() {
-  const {
-    user,
-    items,
-    favorites,
-    removeItem,
-    updateName,
-    updatePhoto,
-  } = useApp();
+  const { user, items, favorites, removeItem, updateName, updatePhoto } =
+    useApp();
 
   const location = useLocation();
 
-  const [tab, setTab] = useState('listings');
+  const [tab, setTab] = useState("listings");
 
   const [showSuccess, setShowSuccess] = useState(
-    Boolean(location.state?.published)
+    Boolean(location.state?.published),
   );
 
   // Firestore profile
@@ -94,25 +88,25 @@ export default function Profile() {
 
   // Edit profile states
   const [isEditing, setIsEditing] = useState(false);
-  const [editName, setEditName] = useState('');
+  const [editName, setEditName] = useState("");
   const [saving, setSaving] = useState(false);
-  const [editError, setEditError] = useState('');
-  const [editSuccess, setEditSuccess] = useState('');
+  const [editError, setEditError] = useState("");
+  const [editSuccess, setEditSuccess] = useState("");
 
   // Profile photo states
   const [photoLoading, setPhotoLoading] = useState(false);
-  const [photoError, setPhotoError] = useState('');
+  const [photoError, setPhotoError] = useState("");
 
   // Incoming orders states
   const [incomingOrders, setIncomingOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
-  const [orderError, setOrderError] = useState('');
+  const [orderError, setOrderError] = useState("");
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
 
   // My orders states
   const [myOrders, setMyOrders] = useState([]);
   const [myOrdersLoading, setMyOrdersLoading] = useState(true);
-  const [myOrdersError, setMyOrdersError] = useState('');
+  const [myOrdersError, setMyOrdersError] = useState("");
 
   // Load profile from Firestore
   useEffect(() => {
@@ -133,7 +127,7 @@ export default function Profile() {
           setFirestoreProfile(profileData);
         }
       } catch (error) {
-        console.error('Could not load profile:', error);
+        console.error("Could not load profile:", error);
       } finally {
         if (active) {
           setProfileLoading(false);
@@ -157,16 +151,14 @@ export default function Profile() {
 
     try {
       setOrdersLoading(true);
-      setOrderError('');
+      setOrderError("");
 
       const orders = await getSellerOrders(user.uid);
 
       setIncomingOrders(orders);
     } catch (error) {
-      console.error('Could not load incoming orders:', error);
-      setOrderError(
-        error.message || 'Could not load your incoming orders.'
-      );
+      console.error("Could not load incoming orders:", error);
+      setOrderError(error.message || "Could not load your incoming orders.");
     } finally {
       setOrdersLoading(false);
     }
@@ -181,16 +173,14 @@ export default function Profile() {
 
     try {
       setMyOrdersLoading(true);
-      setMyOrdersError('');
+      setMyOrdersError("");
 
       const orders = await getBuyerOrders(user.uid);
 
       setMyOrders(orders);
     } catch (error) {
-      console.error('Could not load my orders:', error);
-      setMyOrdersError(
-        error.message || 'Could not load your orders.'
-      );
+      console.error("Could not load my orders:", error);
+      setMyOrdersError(error.message || "Could not load your orders.");
     } finally {
       setMyOrdersLoading(false);
     }
@@ -205,21 +195,38 @@ export default function Profile() {
     loadMyOrders();
   }, [user?.uid]);
 
+  // Delete a listing and remove its related orders from the page
+  const handleRemoveItem = async (itemId) => {
+    try {
+      await removeItem(itemId);
+
+      // Remove related orders from the seller's inbox immediately
+      setIncomingOrders((previous) =>
+        previous.filter((order) => String(order.productId) !== String(itemId)),
+      );
+
+      // Also remove them from My Orders if present in this account
+      setMyOrders((previous) =>
+        previous.filter((order) => String(order.productId) !== String(itemId)),
+      );
+    } catch (error) {
+      console.error("Could not delete item:", error);
+      alert(error.message || "Could not delete this item.");
+    }
+  };
+
   // Update edit name when user changes
   useEffect(() => {
-    setEditName(firestoreProfile?.name || user?.name || '');
+    setEditName(firestoreProfile?.name || user?.name || "");
   }, [firestoreProfile?.name, user?.name]);
 
-  const myItems = items.filter(
-    (item) => item.owner === user?.email
-  );
+  const myItems = items.filter((item) => item.owner === user?.email);
 
   const incoming = incomingOrders.filter(
-    (order) => order.status === 'pending'
+    (order) => order.status === "pending",
   ).length;
 
-  const displayName =
-    firestoreProfile?.name || user?.name || 'User';
+  const displayName = firestoreProfile?.name || user?.name || "User";
 
   const initial = displayName.trim().charAt(0).toUpperCase();
 
@@ -228,19 +235,19 @@ export default function Profile() {
     const file = e.target.files?.[0];
 
     // Allow selecting the same image again
-    e.target.value = '';
+    e.target.value = "";
 
     if (!file) return;
 
-    setPhotoError('');
+    setPhotoError("");
 
-    if (!file.type.startsWith('image/')) {
-      setPhotoError('Please select a valid image.');
+    if (!file.type.startsWith("image/")) {
+      setPhotoError("Please select a valid image.");
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      setPhotoError('Image size must be less than 5 MB.');
+      setPhotoError("Image size must be less than 5 MB.");
       return;
     }
 
@@ -251,8 +258,8 @@ export default function Profile() {
 
       await updatePhoto(compressedPhoto);
     } catch (error) {
-      console.error('Photo upload error:', error);
-      setPhotoError(error.message || 'Could not upload the photo.');
+      console.error("Photo upload error:", error);
+      setPhotoError(error.message || "Could not upload the photo.");
     } finally {
       setPhotoLoading(false);
     }
@@ -262,12 +269,12 @@ export default function Profile() {
   const handleRemovePhoto = async () => {
     try {
       setPhotoLoading(true);
-      setPhotoError('');
+      setPhotoError("");
 
       await updatePhoto(null);
     } catch (error) {
-      console.error('Photo removal error:', error);
-      setPhotoError(error.message || 'Could not remove the photo.');
+      console.error("Photo removal error:", error);
+      setPhotoError(error.message || "Could not remove the photo.");
     } finally {
       setPhotoLoading(false);
     }
@@ -276,15 +283,15 @@ export default function Profile() {
   // Open edit form
   const handleEditProfile = () => {
     setEditName(displayName);
-    setEditError('');
-    setEditSuccess('');
+    setEditError("");
+    setEditSuccess("");
     setIsEditing(true);
   };
 
   // Cancel editing
   const handleCancelEdit = () => {
     setEditName(displayName);
-    setEditError('');
+    setEditError("");
     setIsEditing(false);
   };
 
@@ -294,16 +301,16 @@ export default function Profile() {
 
     const trimmedName = editName.trim();
 
-    setEditError('');
-    setEditSuccess('');
+    setEditError("");
+    setEditSuccess("");
 
     if (!trimmedName) {
-      setEditError('Please enter your name.');
+      setEditError("Please enter your name.");
       return;
     }
 
     if (trimmedName.length < 2) {
-      setEditError('Name must contain at least 2 characters.');
+      setEditError("Name must contain at least 2 characters.");
       return;
     }
 
@@ -318,10 +325,10 @@ export default function Profile() {
       }));
 
       setIsEditing(false);
-      setEditSuccess('Your profile was updated successfully!');
+      setEditSuccess("Your profile was updated successfully!");
     } catch (error) {
-      console.error('Update profile error:', error);
-      setEditError(error.message || 'Could not update your profile.');
+      console.error("Update profile error:", error);
+      setEditError(error.message || "Could not update your profile.");
     } finally {
       setSaving(false);
     }
@@ -331,16 +338,14 @@ export default function Profile() {
   const handleOrderStatus = async (orderId, status) => {
     try {
       setUpdatingOrderId(orderId);
-      setOrderError('');
+      setOrderError("");
 
       await updateOrderStatus(orderId, status, user);
 
       await loadIncomingOrders();
     } catch (error) {
-      console.error('Order status update error:', error);
-      setOrderError(
-        error.message || 'Could not update this order.'
-      );
+      console.error("Order status update error:", error);
+      setOrderError(error.message || "Could not update this order.");
     } finally {
       setUpdatingOrderId(null);
     }
@@ -352,25 +357,19 @@ export default function Profile() {
       <Navigate
         to="/login"
         replace
-        state={{ notice: 'Please log in to see your profile.' }}
+        state={{ notice: "Please log in to see your profile." }}
       />
     );
   }
 
   return (
     <section className="container ru-profile">
-
       {/* Published item message */}
       {showSuccess && (
         <div className="ru-success" role="status">
-          <span>
-            Your item was published and now appears in your listings.
-          </span>
+          <span>Your item was published and now appears in your listings.</span>
 
-          <button
-            aria-label="Close"
-            onClick={() => setShowSuccess(false)}
-          >
+          <button aria-label="Close" onClick={() => setShowSuccess(false)}>
             ×
           </button>
         </div>
@@ -378,19 +377,17 @@ export default function Profile() {
 
       {/* Profile Header */}
       <div className="ru-panel ru-profile-head">
-
         <div className="d-flex flex-column align-items-center gap-2">
-
           <div className="ru-profile-avatar">
             {user.photoURL ? (
               <img
                 src={user.photoURL}
                 alt="Profile"
                 style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover',
-                  borderRadius: '50%',
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                  borderRadius: "50%",
                 }}
               />
             ) : (
@@ -401,10 +398,10 @@ export default function Profile() {
           <label
             htmlFor="profile-photo"
             className="btn ru-btn ru-btn-outline btn-sm"
-            style={{ cursor: 'pointer' }}
+            style={{ cursor: "pointer" }}
           >
             <Camera size={15} />
-            {photoLoading ? 'Uploading...' : 'Change Photo'}
+            {photoLoading ? "Uploading..." : "Change Photo"}
           </label>
 
           <input
@@ -413,7 +410,7 @@ export default function Profile() {
             accept="image/*"
             onChange={handlePhotoChange}
             disabled={photoLoading}
-            style={{ display: 'none' }}
+            style={{ display: "none" }}
           />
 
           {user.photoURL && (
@@ -426,21 +423,20 @@ export default function Profile() {
               Remove Photo
             </button>
           )}
-
         </div>
 
         <div>
           <p className="ru-eyebrow">Your profile</p>
 
           <h1 className="ru-serif">
-            {profileLoading ? 'Loading...' : displayName}
+            {profileLoading ? "Loading..." : displayName}
           </h1>
 
           <p className="ru-profile-email">{user.email}</p>
         </div>
 
         {/* Edit Profile and Add Item buttons */}
-        <div className="ru-profile-actions ms-auto">
+        <div className="d-flex align-items-center gap-2 flex-wrap ms-auto">
           <button
             type="button"
             className="btn ru-btn"
@@ -464,7 +460,6 @@ export default function Profile() {
       {/* Edit Profile Form */}
       {isEditing && (
         <div className="ru-panel p-4 mt-4">
-
           <div className="d-flex justify-content-between align-items-center mb-3">
             <h2 className="ru-serif mb-0">Edit Profile</h2>
 
@@ -479,7 +474,6 @@ export default function Profile() {
           </div>
 
           <form onSubmit={handleSaveProfile}>
-
             <div className="mb-3">
               <label htmlFor="profile-name" className="form-label">
                 Full Name
@@ -499,14 +493,12 @@ export default function Profile() {
             </div>
 
             <div className="mb-3">
-              <label className="form-label">
-                Email Address
-              </label>
+              <label className="form-label">Email Address</label>
 
               <input
                 type="email"
                 className="form-control"
-                value={user.email || ''}
+                value={user.email || ""}
                 disabled
                 readOnly
               />
@@ -523,14 +515,9 @@ export default function Profile() {
             )}
 
             <div className="d-flex gap-2 flex-wrap">
-
-              <button
-                type="submit"
-                className="btn ru-btn"
-                disabled={saving}
-              >
+              <button type="submit" className="btn ru-btn" disabled={saving}>
                 <Save size={17} />
-                {saving ? 'Saving...' : 'Save Changes'}
+                {saving ? "Saving..." : "Save Changes"}
               </button>
 
               <button
@@ -541,7 +528,6 @@ export default function Profile() {
               >
                 Cancel
               </button>
-
             </div>
           </form>
         </div>
@@ -551,10 +537,7 @@ export default function Profile() {
         <div className="ru-success mt-3" role="status">
           {editSuccess}
 
-          <button
-            aria-label="Close"
-            onClick={() => setEditSuccess('')}
-          >
+          <button aria-label="Close" onClick={() => setEditSuccess("")}>
             ×
           </button>
         </div>
@@ -562,7 +545,6 @@ export default function Profile() {
 
       {/* Stats */}
       <div className="row g-3 g-lg-4 mt-2">
-
         <div className="col-12 col-md-4">
           <div className="ru-panel ru-stat">
             <strong>{myItems.length}</strong>
@@ -583,79 +565,67 @@ export default function Profile() {
             <span>Incoming requests</span>
           </div>
         </div>
-
       </div>
 
       {/* Tabs */}
       <div className="ru-tabs" role="tablist">
-
         <button
           role="tab"
-          aria-selected={tab === 'listings'}
-          className={`ru-tab ${tab === 'listings' ? 'active' : ''}`}
-          onClick={() => setTab('listings')}
+          aria-selected={tab === "listings"}
+          className={`ru-tab ${tab === "listings" ? "active" : ""}`}
+          onClick={() => setTab("listings")}
         >
           My listings
         </button>
 
         <button
           role="tab"
-          aria-selected={tab === 'inbox'}
-          className={`ru-tab ${tab === 'inbox' ? 'active' : ''}`}
-          onClick={() => setTab('inbox')}
+          aria-selected={tab === "inbox"}
+          className={`ru-tab ${tab === "inbox" ? "active" : ""}`}
+          onClick={() => setTab("inbox")}
         >
           Inbox ({incoming})
         </button>
 
         <button
           role="tab"
-          aria-selected={tab === 'myOrders'}
-          className={`ru-tab ${tab === 'myOrders' ? 'active' : ''}`}
-          onClick={() => setTab('myOrders')}
+          aria-selected={tab === "myOrders"}
+          className={`ru-tab ${tab === "myOrders" ? "active" : ""}`}
+          onClick={() => setTab("myOrders")}
         >
           My Orders ({myOrders.length})
         </button>
-
       </div>
 
       <p className="ru-eyebrow">Your activity</p>
 
       <h2 className="ru-serif ru-activity-title">
-        {tab === 'listings'
-          ? 'Your listed items'
-          : tab === 'inbox'
-            ? 'Your inbox'
-            : 'Your orders'}
+        {tab === "listings"
+          ? "Your listed items"
+          : tab === "inbox"
+            ? "Your inbox"
+            : "Your orders"}
       </h2>
 
       {/* Listings Tab */}
-      {tab === 'listings' &&
+      {tab === "listings" &&
         (myItems.length === 0 ? (
-
           <div className="ru-panel ru-empty">
             <Plus size={26} />
 
             <h3>No listings yet</h3>
 
             <p>
-              List something you no longer need — it will appear here
-              and on Explore.
+              List something you no longer need — it will appear here and on
+              Explore.
             </p>
           </div>
-
         ) : (
-
           <div className="ru-panel ru-listings">
             <div className="row g-3 g-lg-4">
-
               {myItems.map((item) => (
-
-                <div
-                  className="col-12 col-sm-6 col-lg-4"
-                  key={item.id}
-                >
+                <div className="col-12 col-sm-6 col-lg-4" key={item.id}>
                   <article className="ru-card">
-
                     <div className="ru-card-img">
                       {item.photo ? (
                         <img src={item.photo} alt={item.name} />
@@ -667,25 +637,18 @@ export default function Profile() {
 
                       <span
                         className={`ru-tag ${
-                          item.type === 'sale'
-                            ? 'ru-tag-sale'
-                            : 'ru-tag-donate'
+                          item.type === "sale" ? "ru-tag-sale" : "ru-tag-donate"
                         }`}
                       >
-                        {item.type === 'sale' ? 'For Sale' : 'Donate'}
+                        {item.type === "sale" ? "For Sale" : "Donate"}
                       </span>
                     </div>
 
                     <div className="ru-card-body">
-
-                      <h3 className="ru-card-name">
-                        {item.name}
-                      </h3>
+                      <h3 className="ru-card-name">{item.name}</h3>
 
                       <p className="ru-card-price">
-                        {item.price > 0
-                          ? `EGP ${item.price}`
-                          : 'Free'}
+                        {item.price > 0 ? `EGP ${item.price}` : "Free"}
                       </p>
 
                       <div className="ru-card-meta">
@@ -693,30 +656,23 @@ export default function Profile() {
                         <span>{item.condition}</span>
                       </div>
 
-                      <div className="ru-card-actions">
-                        <button
-                          className="btn ru-btn ru-btn-outline"
-                          onClick={() => removeItem(item.id)}
-                        >
-                          <Trash2 size={16} /> Remove
-                        </button>
-                      </div>
-
+                      <button
+                        className="btn ru-btn ru-btn-outline"
+                        onClick={() => handleRemoveItem(item.id)}
+                      >
+                        <Trash2 size={16} /> Remove
+                      </button>
                     </div>
                   </article>
                 </div>
-
               ))}
-
             </div>
           </div>
-
         ))}
 
       {/* Inbox Tab */}
-      {tab === 'inbox' && (
+      {tab === "inbox" && (
         <div className="ru-panel ru-listings">
-
           {ordersLoading ? (
             <div className="ru-empty">
               <p>Loading incoming requests...</p>
@@ -727,10 +683,7 @@ export default function Profile() {
                 {orderError}
               </p>
 
-              <button
-                className="btn ru-btn"
-                onClick={loadIncomingOrders}
-              >
+              <button className="btn ru-btn" onClick={loadIncomingOrders}>
                 Try Again
               </button>
             </div>
@@ -746,54 +699,46 @@ export default function Profile() {
             </div>
           ) : (
             <div className="d-flex flex-column gap-3">
-
               {incomingOrders.map((order) => (
-
-                <article
-                  className="ru-card p-3"
-                  key={order.id}
-                >
-
+                <article className="ru-card p-3" key={order.id}>
                   <div className="d-flex flex-column flex-md-row gap-3">
-
                     {order.productImage && (
                       <img
                         src={order.productImage}
-                        alt={order.productName || 'Product'}
+                        alt={order.productName || "Product"}
                         style={{
-                          width: '120px',
-                          height: '120px',
-                          objectFit: 'cover',
-                          borderRadius: '12px',
+                          width: "120px",
+                          height: "120px",
+                          objectFit: "cover",
+                          borderRadius: "12px",
                         }}
                       />
                     )}
 
                     <div className="flex-grow-1">
-
                       <h3 className="ru-card-name">
-                        {order.productName || 'Product'}
+                        {order.productName || "Product"}
                       </h3>
 
                       <p className="ru-card-price">
                         {Number(order.price) > 0
                           ? `EGP ${order.price}`
-                          : 'Free'}
+                          : "Free"}
                       </p>
 
                       <p className="mb-1">
-                        <strong>Buyer:</strong>{' '}
-                        {order.buyerName || 'Not provided'}
+                        <strong>Buyer:</strong>{" "}
+                        {order.buyerName || "Not provided"}
                       </p>
 
                       <p className="mb-1">
-                        <strong>Phone:</strong>{' '}
-                        {order.buyerPhone || 'Not provided'}
+                        <strong>Phone:</strong>{" "}
+                        {order.buyerPhone || "Not provided"}
                       </p>
 
                       <p className="mb-1">
-                        <strong>Delivery address:</strong>{' '}
-                        {order.deliveryAddress || 'Not provided'}
+                        <strong>Delivery address:</strong>{" "}
+                        {order.deliveryAddress || "Not provided"}
                       </p>
 
                       {order.notes && (
@@ -803,55 +748,45 @@ export default function Profile() {
                       )}
 
                       <p className="mt-2 mb-2">
-                        <strong>Status:</strong>{' '}
-                        {order.status === 'pending' && (
+                        <strong>Status:</strong>{" "}
+                        {order.status === "pending" && (
                           <span className="text-warning">
                             <Clock size={15} /> Pending
                           </span>
                         )}
-
-                        {order.status === 'accepted' && (
-                          <span className="text-success">
-                            Accepted
-                          </span>
+                        {order.status === "accepted" && (
+                          <span className="text-success">Accepted</span>
                         )}
-
-                        {order.status === 'rejected' && (
-                          <span className="text-danger">
-                            Rejected
-                          </span>
+                        {order.status === "rejected" && (
+                          <span className="text-danger">Rejected</span>
                         )}
-
-                        {order.status === 'completed' && (
-                          <span className="text-success">
-                            Completed
-                          </span>
+                        {order.status === "completed" && (
+                          <span className="text-success">Completed</span>
                         )}
                       </p>
 
                       {/* Order actions */}
                       <div className="d-flex gap-2 flex-wrap mt-3">
-
-                        {order.status === 'pending' && (
+                        {order.status === "pending" && (
                           <>
                             <button
                               className="btn ru-btn"
                               disabled={updatingOrderId === order.id}
                               onClick={() =>
-                                handleOrderStatus(order.id, 'accepted')
+                                handleOrderStatus(order.id, "accepted")
                               }
                             >
                               <Check size={16} />
                               {updatingOrderId === order.id
-                                ? 'Updating...'
-                                : 'Accept'}
+                                ? "Updating..."
+                                : "Accept"}
                             </button>
 
                             <button
                               className="btn ru-btn ru-btn-outline"
                               disabled={updatingOrderId === order.id}
                               onClick={() =>
-                                handleOrderStatus(order.id, 'rejected')
+                                handleOrderStatus(order.id, "rejected")
                               }
                             >
                               <XCircle size={16} />
@@ -860,40 +795,33 @@ export default function Profile() {
                           </>
                         )}
 
-                        {order.status === 'accepted' && (
+                        {order.status === "accepted" && (
                           <button
                             className="btn ru-btn"
                             disabled={updatingOrderId === order.id}
                             onClick={() =>
-                              handleOrderStatus(order.id, 'completed')
+                              handleOrderStatus(order.id, "completed")
                             }
                           >
                             <Check size={16} />
                             {updatingOrderId === order.id
-                              ? 'Updating...'
-                              : 'Mark as Completed'}
+                              ? "Updating..."
+                              : "Mark as Completed"}
                           </button>
                         )}
-
                       </div>
-
                     </div>
                   </div>
-
                 </article>
-
               ))}
-
             </div>
           )}
-
         </div>
       )}
 
       {/* My Orders Tab */}
-      {tab === 'myOrders' && (
+      {tab === "myOrders" && (
         <div className="ru-panel ru-listings">
-
           {myOrdersLoading ? (
             <div className="ru-empty">
               <p>Loading your orders...</p>
@@ -904,10 +832,7 @@ export default function Profile() {
                 {myOrdersError}
               </p>
 
-              <button
-                className="btn ru-btn"
-                onClick={loadMyOrders}
-              >
+              <button className="btn ru-btn" onClick={loadMyOrders}>
                 Try Again
               </button>
             </div>
@@ -917,9 +842,7 @@ export default function Profile() {
 
               <h3>You haven't placed any orders yet</h3>
 
-              <p>
-                Items you order from other sellers will appear here.
-              </p>
+              <p>Items you order from other sellers will appear here.</p>
 
               <Link to="/explore" className="btn ru-btn">
                 Explore Items
@@ -927,36 +850,31 @@ export default function Profile() {
             </div>
           ) : (
             <div className="d-flex flex-column gap-3">
-
               {myOrders.map((order) => (
-                <article
-                  className="ru-card p-3"
-                  key={order.id}
-                >
+                <article className="ru-card p-3" key={order.id}>
                   <div className="d-flex flex-column flex-md-row gap-3">
-
                     {order.productImage && (
                       <img
                         src={order.productImage}
-                        alt={order.productName || 'Product'}
+                        alt={order.productName || "Product"}
                         style={{
-                          width: '120px',
-                          height: '120px',
-                          objectFit: 'cover',
-                          borderRadius: '12px',
+                          width: "120px",
+                          height: "120px",
+                          objectFit: "cover",
+                          borderRadius: "12px",
                         }}
                       />
                     )}
 
                     <div className="flex-grow-1">
                       <h3 className="ru-card-name">
-                        {order.productName || 'Product'}
+                        {order.productName || "Product"}
                       </h3>
 
                       <p className="ru-card-price">
                         {Number(order.price) > 0
                           ? `EGP ${order.price}`
-                          : 'Free'}
+                          : "Free"}
                       </p>
 
                       {order.sellerName && (
@@ -966,49 +884,46 @@ export default function Profile() {
                       )}
 
                       <p className="mt-2 mb-0">
-                        <strong>Status:</strong>{' '}
-                        {order.status === 'pending' && (
+                        <strong>Status:</strong>{" "}
+                        {order.status === "pending" && (
                           <span className="text-warning">
                             <Clock size={15} /> Pending
                           </span>
                         )}
-
-                        {order.status === 'accepted' && (
+                        {order.status === "accepted" && (
                           <span className="text-success">
                             <Check size={15} /> Accepted
                           </span>
                         )}
-
-                        {order.status === 'rejected' && (
+                        {order.status === "rejected" && (
                           <span className="text-danger">
                             <XCircle size={15} /> Rejected
                           </span>
                         )}
-
-                        {order.status === 'completed' && (
+                        {order.status === "completed" && (
                           <span className="text-success">
                             <Check size={15} /> Completed
                           </span>
                         )}
-
-                        {!['pending', 'accepted', 'rejected', 'completed'].includes(order.status) && (
+                        {![
+                          "pending",
+                          "accepted",
+                          "rejected",
+                          "completed",
+                        ].includes(order.status) && (
                           <span className="text-muted">
-                            {order.status || 'Unknown'}
+                            {order.status || "Unknown"}
                           </span>
                         )}
                       </p>
                     </div>
-
                   </div>
                 </article>
               ))}
-
             </div>
           )}
-
         </div>
       )}
-
     </section>
   );
 }

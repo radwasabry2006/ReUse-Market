@@ -3,7 +3,6 @@ import {
   collection,
   addDoc,
   getDocs,
-  getDoc,
   doc,
   query,
   where,
@@ -16,7 +15,10 @@ import { db } from '../firebase';
 
 const ordersCollection = collection(db, 'orders');
 
-// Create orders for real and demo products
+// =====================================
+// CREATE MULTIPLE ORDERS
+// Supports real and demo products
+// =====================================
 export async function createOrders(orderDataList, user) {
   if (!user?.uid) {
     throw new Error('You must be logged in to place an order.');
@@ -47,7 +49,7 @@ export async function createOrders(orderDataList, user) {
     };
   });
 
-  // Prevent ordering the same product twice in one checkout
+  // Prevent ordering the same real product twice
   const productIds = preparedOrders
     .filter((order) => !order.isDemo)
     .map((order) => String(order.productId));
@@ -65,7 +67,7 @@ export async function createOrders(orderDataList, user) {
       doc(db, 'products', String(order.productId))
     );
 
-    // Read all products before writing
+    // Read all products before writing anything
     const snapshots = await Promise.all(
       productRefs.map((productRef) => transaction.get(productRef))
     );
@@ -81,7 +83,10 @@ export async function createOrders(orderDataList, user) {
 
       const product = snapshot.data();
 
-      if (product.status && product.status !== 'available') {
+      if (
+        product.status &&
+        product.status !== 'available'
+      ) {
         throw new Error(
           `"${order.productName}" is no longer available.`
         );
@@ -102,12 +107,13 @@ export async function createOrders(orderDataList, user) {
 
     const createdOrders = [];
 
-    preparedOrders.forEach((order, index) => {
+    // All reads are complete. Writes can now begin.
+    preparedOrders.forEach((order) => {
       const orderRef = doc(ordersCollection);
 
       transaction.set(orderRef, order);
 
-      // Reserve real products in Firestore
+      // Reserve real products
       if (!order.isDemo) {
         const productIndex = realOrders.findIndex(
           (realOrder) =>
@@ -130,7 +136,9 @@ export async function createOrders(orderDataList, user) {
   });
 }
 
-// Create a single order
+// =====================================
+// CREATE A SINGLE ORDER
+// =====================================
 export async function createOrder(orderData, user) {
   if (!user?.uid) {
     throw new Error('You must be logged in to place an order.');
@@ -161,7 +169,9 @@ export async function createOrder(orderData, user) {
   };
 }
 
-// Get orders placed by a buyer
+// =====================================
+// GET BUYER ORDERS
+// =====================================
 export async function getBuyerOrders(userId) {
   if (!userId) {
     throw new Error('User ID is required.');
@@ -181,7 +191,9 @@ export async function getBuyerOrders(userId) {
   }));
 }
 
-// Get orders received by a seller
+// =====================================
+// GET SELLER ORDERS
+// =====================================
 export async function getSellerOrders(userId) {
   if (!userId) {
     throw new Error('User ID is required.');
@@ -201,10 +213,16 @@ export async function getSellerOrders(userId) {
   }));
 }
 
-// Update order status
+// =====================================
+// UPDATE ORDER STATUS
+// =====================================
 export async function updateOrderStatus(orderId, newStatus, user) {
   if (!user?.uid) {
     throw new Error('You must be logged in.');
+  }
+
+  if (!orderId) {
+    throw new Error('Order ID is required.');
   }
 
   const allowedStatuses = [
@@ -220,6 +238,7 @@ export async function updateOrderStatus(orderId, newStatus, user) {
   const orderRef = doc(db, 'orders', orderId);
 
   return await runTransaction(db, async (transaction) => {
+    // 1. Read the order first
     const orderSnapshot = await transaction.get(orderRef);
 
     if (!orderSnapshot.exists()) {
@@ -228,53 +247,73 @@ export async function updateOrderStatus(orderId, newStatus, user) {
 
     const order = orderSnapshot.data();
 
+    // 2. Verify seller ownership
     if (order.sellerId !== user.uid) {
       throw new Error('You cannot update this order.');
     }
 
-    if (order.status !== 'pending' && newStatus !== 'completed') {
-      throw new Error('This order cannot be updated.');
+    // 3. Validate allowed status transitions
+    const validTransition =
+      (order.status === 'pending' &&
+        ['accepted', 'rejected'].includes(newStatus)) ||
+      (order.status === 'accepted' &&
+        newStatus === 'completed');
+
+    if (!validTransition) {
+      throw new Error(
+        `Cannot change order status from "${order.status}" to "${newStatus}".`
+      );
     }
 
+    // 4. Read the product BEFORE any transaction write
+    let productRef = null;
+    let productSnapshot = null;
+
+    if (
+      !order.isDemo &&
+      ['rejected', 'completed'].includes(newStatus)
+    ) {
+      if (!order.productId) {
+        throw new Error('Product information is missing.');
+      }
+
+      productRef = doc(
+        db,
+        'products',
+        String(order.productId)
+      );
+
+      productSnapshot = await transaction.get(productRef);
+    }
+
+    // 5. All reads are complete. Start writing.
+
+    // Update order status
     transaction.update(orderRef, {
       status: newStatus,
       updatedAt: serverTimestamp(),
     });
 
-    // Rejected orders make the product available again
-    if (newStatus === 'rejected' && !order.isDemo) {
-      const productRef = doc(
-        db,
-        'products',
-        String(order.productId)
-      );
-
-      const productSnapshot = await transaction.get(productRef);
-
-      if (productSnapshot.exists()) {
-        transaction.update(productRef, {
-          status: 'available',
-          updatedAt: serverTimestamp(),
-        });
-      }
+    // Rejected order: make product available again
+    if (
+      newStatus === 'rejected' &&
+      productSnapshot?.exists()
+    ) {
+      transaction.update(productRef, {
+        status: 'available',
+        updatedAt: serverTimestamp(),
+      });
     }
 
-    // Completed orders mark the product as sold
-    if (newStatus === 'completed' && !order.isDemo) {
-      const productRef = doc(
-        db,
-        'products',
-        String(order.productId)
-      );
-
-      const productSnapshot = await transaction.get(productRef);
-
-      if (productSnapshot.exists()) {
-        transaction.update(productRef, {
-          status: 'sold',
-          updatedAt: serverTimestamp(),
-        });
-      }
+    // Completed order: mark product as sold
+    if (
+      newStatus === 'completed' &&
+      productSnapshot?.exists()
+    ) {
+      transaction.update(productRef, {
+        status: 'sold',
+        updatedAt: serverTimestamp(),
+      });
     }
 
     return {
