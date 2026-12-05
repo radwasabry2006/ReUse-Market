@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 
@@ -13,6 +12,7 @@ import {
   Check,
   XCircle,
   Clock,
+  ShoppingBag,
 } from 'lucide-react';
 
 import { useApp } from '../context/AppContext.jsx';
@@ -20,6 +20,7 @@ import { getUserProfile } from '../services/userService';
 import {
   getSellerOrders,
   updateOrderStatus,
+  getBuyerOrders,
 } from '../services/orderService';
 
 // Compress image before saving it
@@ -108,6 +109,11 @@ export default function Profile() {
   const [orderError, setOrderError] = useState('');
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
 
+  // My orders states
+  const [myOrders, setMyOrders] = useState([]);
+  const [myOrdersLoading, setMyOrdersLoading] = useState(true);
+  const [myOrdersError, setMyOrdersError] = useState('');
+
   // Load profile from Firestore
   useEffect(() => {
     let active = true;
@@ -166,8 +172,37 @@ export default function Profile() {
     }
   };
 
+  // Load orders placed by the current buyer
+  const loadMyOrders = async () => {
+    if (!user?.uid) {
+      setMyOrdersLoading(false);
+      return;
+    }
+
+    try {
+      setMyOrdersLoading(true);
+      setMyOrdersError('');
+
+      const orders = await getBuyerOrders(user.uid);
+
+      setMyOrders(orders);
+    } catch (error) {
+      console.error('Could not load my orders:', error);
+      setMyOrdersError(
+        error.message || 'Could not load your orders.'
+      );
+    } finally {
+      setMyOrdersLoading(false);
+    }
+  };
+
   useEffect(() => {
     loadIncomingOrders();
+  }, [user?.uid]);
+
+  // Load orders placed by the current buyer
+  useEffect(() => {
+    loadMyOrders();
   }, [user?.uid]);
 
   // Update edit name when user changes
@@ -404,7 +439,8 @@ export default function Profile() {
           <p className="ru-profile-email">{user.email}</p>
         </div>
 
-        <div className="ru-profile-actions">
+        {/* Edit Profile and Add Item buttons */}
+        <div className="ru-profile-actions ms-auto">
           <button
             type="button"
             className="btn ru-btn"
@@ -571,12 +607,25 @@ export default function Profile() {
           Inbox ({incoming})
         </button>
 
+        <button
+          role="tab"
+          aria-selected={tab === 'myOrders'}
+          className={`ru-tab ${tab === 'myOrders' ? 'active' : ''}`}
+          onClick={() => setTab('myOrders')}
+        >
+          My Orders ({myOrders.length})
+        </button>
+
       </div>
 
       <p className="ru-eyebrow">Your activity</p>
 
       <h2 className="ru-serif ru-activity-title">
-        {tab === 'listings' ? 'Your listed items' : 'Your inbox'}
+        {tab === 'listings'
+          ? 'Your listed items'
+          : tab === 'inbox'
+            ? 'Your inbox'
+            : 'Your orders'}
       </h2>
 
       {/* Listings Tab */}
@@ -833,6 +882,125 @@ export default function Profile() {
 
                 </article>
 
+              ))}
+
+            </div>
+          )}
+
+        </div>
+      )}
+
+      {/* My Orders Tab */}
+      {tab === 'myOrders' && (
+        <div className="ru-panel ru-listings">
+
+          {myOrdersLoading ? (
+            <div className="ru-empty">
+              <p>Loading your orders...</p>
+            </div>
+          ) : myOrdersError ? (
+            <div className="ru-empty">
+              <p className="text-danger" role="alert">
+                {myOrdersError}
+              </p>
+
+              <button
+                className="btn ru-btn"
+                onClick={loadMyOrders}
+              >
+                Try Again
+              </button>
+            </div>
+          ) : myOrders.length === 0 ? (
+            <div className="ru-empty">
+              <ShoppingBag size={26} />
+
+              <h3>You haven't placed any orders yet</h3>
+
+              <p>
+                Items you order from other sellers will appear here.
+              </p>
+
+              <Link to="/explore" className="btn ru-btn">
+                Explore Items
+              </Link>
+            </div>
+          ) : (
+            <div className="d-flex flex-column gap-3">
+
+              {myOrders.map((order) => (
+                <article
+                  className="ru-card p-3"
+                  key={order.id}
+                >
+                  <div className="d-flex flex-column flex-md-row gap-3">
+
+                    {order.productImage && (
+                      <img
+                        src={order.productImage}
+                        alt={order.productName || 'Product'}
+                        style={{
+                          width: '120px',
+                          height: '120px',
+                          objectFit: 'cover',
+                          borderRadius: '12px',
+                        }}
+                      />
+                    )}
+
+                    <div className="flex-grow-1">
+                      <h3 className="ru-card-name">
+                        {order.productName || 'Product'}
+                      </h3>
+
+                      <p className="ru-card-price">
+                        {Number(order.price) > 0
+                          ? `EGP ${order.price}`
+                          : 'Free'}
+                      </p>
+
+                      {order.sellerName && (
+                        <p className="mb-1">
+                          <strong>Seller:</strong> {order.sellerName}
+                        </p>
+                      )}
+
+                      <p className="mt-2 mb-0">
+                        <strong>Status:</strong>{' '}
+                        {order.status === 'pending' && (
+                          <span className="text-warning">
+                            <Clock size={15} /> Pending
+                          </span>
+                        )}
+
+                        {order.status === 'accepted' && (
+                          <span className="text-success">
+                            <Check size={15} /> Accepted
+                          </span>
+                        )}
+
+                        {order.status === 'rejected' && (
+                          <span className="text-danger">
+                            <XCircle size={15} /> Rejected
+                          </span>
+                        )}
+
+                        {order.status === 'completed' && (
+                          <span className="text-success">
+                            <Check size={15} /> Completed
+                          </span>
+                        )}
+
+                        {!['pending', 'accepted', 'rejected', 'completed'].includes(order.status) && (
+                          <span className="text-muted">
+                            {order.status || 'Unknown'}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+
+                  </div>
+                </article>
               ))}
 
             </div>
